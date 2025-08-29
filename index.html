@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no, viewport-fit=cover" />
+<title>Football Play Tracker</title>
+<style>
+body {
+margin: 0;
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+background: #f7f7f7;
+color: #222;
+}
+header {
+position: sticky; top: 0;
+background: white;
+padding: 12px 14px;
+box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+z-index: 10;
+}
+h1 {
+font-size: 18px; margin: 0 0 6px 0; text-align: center;
+}
+.toolbar {
+display: flex; gap: 10px; align-items: center; justify-content: center; flex-wrap: wrap;
+}
+button {
+padding: 12px 16px; border-radius: 10px; border: none; cursor: pointer;
+font-size: 16px; box-shadow: 0 2px 6px rgba(0,0,0,0.15); background: #fff;
+}
+button:active { transform: translateY(1px); }
+.primary { background: #1976d2; color: #fff; }
+.danger { background: #e53935; color: #fff; }
+.muted { background: #e0e0e0; }
+main { padding: 14px; display: grid; gap: 16px; }
+.grid {
+display: grid;
+grid-template-columns: repeat(2, 1fr);
+gap: 10px;
+}
+@media (min-width: 700px) {
+.grid { grid-template-columns: repeat(3, 1fr); }
+}
+.player {
+background: white; padding: 16px; border-radius: 12px;
+display: flex; align-items: center; justify-content: center; text-align: center;
+min-height: 64px; font-size: 18px; font-weight: 600; user-select: none;
+box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+}
+.player[data-active="1"] {
+background: #43a047; color: white;
+}
+.section {
+background: white; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+padding: 12px;
+}
+.section h2 { font-size: 16px; margin: 0 0 10px 0; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 8px; border-bottom: 1px solid #eee; text-align: left; }
+th { cursor: pointer; background: #fafafa; }
+th.sort-asc::after { content: " ▲"; }
+th.sort-desc::after { content: " ▼"; }
+.footer-note { text-align: center; font-size: 12px; color: #777; padding-bottom: 10px; }
+</style>
+</head>
+<body>
+<header>
+<h1>Football Play Tracker</h1>
+<div class="toolbar">
+<button id="logBtn" class="primary">Log Play for Selected</button>
+<button id="clearSelBtn" class="muted">Clear Selected (<span id="selCount">0</span>)</button>
+<button id="resetBtn" class="danger">Reset Counts</button>
+</div>
+</header>
+
+<main>
+<section class="section">
+<h2>Tap Players On Field</h2>
+<div id="grid" class="grid"></div>
+</section>
+
+<section class="section">
+<h2>Play Counts</h2>
+<table>
+<thead>
+<tr>
+<th id="sortJersey">Jersey #</th>
+<th>Player</th>
+<th id="sortPlays">Plays</th>
+</tr>
+</thead>
+<tbody id="counts"></tbody>
+</table>
+</section>
+
+<div class="footer-note">Tip: Add to Home Screen for app-like use.</div>
+</main>
+
+<script>
+// ---- Roster ----
+const roster = [
+{ num: 0, name: "Luppino" },
+{ num: 1, name: "Massaua" },
+{ num: 2, name: "Erickson" },
+{ num: 3, name: "Reiff" },
+{ num: 4, name: "Consiglio" },
+{ num: 5, name: "Gurzi" },
+{ num: 6, name: "Semel" },
+{ num: 10, name: "Pemble" },
+{ num: 13, name: "Poisella" },
+{ num: 14, name: "Malay" },
+{ num: 15, name: "McCarthy" },
+{ num: 17, name: "Bezanson" },
+{ num: 18, name: "Pettorini" },
+{ num: 20, name: "DAngelis" },
+{ num: 21, name: "Dustin" },
+{ num: 24, name: "Gallo" },
+{ num: 25, name: "Bertolino" },
+{ num: 28, name: "Leitten" },
+{ num: 32, name: "Kuchar" },
+{ num: 33, name: "Valletta" },
+{ num: 34, name: "Gardiner" },
+{ num: 36, name: "Hayes" },
+{ num: 49, name: "Frost" },
+{ num: 71, name: "Stieber" },
+{ num: 76, name: "O'Halloran" },
+{ num: 81, name: "Windham" },
+{ num: 87, name: "Donnelly" },
+{ num: 88, name: "Sanders" },
+{ num: 95, name: "Stanton" }
+];
+
+const STORAGE_KEY = "play_tracker_counts_v2";
+const plays = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+for (const p of roster) {
+if (!(p.num in plays)) plays[p.num] = 0;
+}
+
+const grid = document.getElementById("grid");
+const countsBody = document.getElementById("counts");
+const selCountEl = document.getElementById("selCount");
+
+function renderGrid() {
+grid.innerHTML = "";
+for (const p of roster) {
+const div = document.createElement("div");
+div.className = "player";
+div.dataset.num = p.num;
+div.dataset.active = "0";
+div.textContent = `${p.num} ${p.name}`;
+div.onclick = () => {
+div.dataset.active = div.dataset.active === "1" ? "0" : "1";
+updateSelectedCount();
+};
+grid.appendChild(div);
+}
+updateSelectedCount();
+}
+
+function updateSelectedCount() {
+const selected = grid.querySelectorAll('.player[data-active="1"]').length;
+selCountEl.textContent = selected;
+}
+
+function renderCounts(sortBy="num", sortDir="asc") {
+countsBody.innerHTML = "";
+let sorted = [...roster];
+if (sortBy === "num") {
+sorted.sort((a,b)=> sortDir==="asc"? a.num-b.num : b.num-a.num);
+} else if (sortBy === "plays") {
+sorted.sort((a,b)=> sortDir==="asc"? plays[a.num]-plays[b.num] : plays[b.num]-plays[a.num]);
+}
+for (const p of sorted) {
+const tr = document.createElement("tr");
+tr.innerHTML = `<td>${p.num}</td><td>${p.name}</td><td>${plays[p.num]}</td>`;
+countsBody.appendChild(tr);
+}
+}
+
+function save() {
+localStorage.setItem(STORAGE_KEY, JSON.stringify(plays));
+}
+
+document.getElementById("logBtn").onclick = () => {
+grid.querySelectorAll('.player[data-active="1"]').forEach(div => {
+plays[div.dataset.num]++;
+});
+save();
+renderCounts(currentSort, currentDir);
+};
+
+document.getElementById("resetBtn").onclick = () => {
+if (!confirm("Reset all play counts?")) return;
+for (const p of roster) plays[p.num] = 0;
+save();
+renderCounts(currentSort, currentDir);
+};
+
+document.getElementById("clearSelBtn").onclick = () => {
+grid.querySelectorAll('.player[data-active="1"]').forEach(div => div.dataset.active="0");
+updateSelectedCount();
+};
+
+// Sorting
+let currentSort = "num", currentDir = "asc";
+function setSort(by) {
+if (currentSort===by) {
+currentDir = currentDir==="asc" ? "desc" : "asc";
+} else {
+currentSort=by; currentDir="asc";
+}
+renderCounts(currentSort, currentDir);
+document.querySelectorAll("th").forEach(th=>th.classList.remove("sort-asc","sort-desc"));
+const th = document.getElementById(by==="num"?"sortJersey":"sortPlays");
+th.classList.add(currentDir==="asc"?"sort-asc":"sort-desc");
+}
+document.getElementById("sortJersey").onclick = ()=>setSort("num");
+document.getElementById("sortPlays").onclick = ()=>setSort("plays");
+
+// Init
+renderGrid();
+setSort("num");
+</script>
+</body>
+</html>
